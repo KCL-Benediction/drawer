@@ -14,3 +14,14 @@ declare module '@rc-component/util/lib/*' {
 }
 
 declare module 'raf';
+
+// Node.js global for environment variables
+declare namespace NodeJS {
+  interface ProcessEnv {
+    NODE_ENV?: 'development' | 'production' | 'test';
+  }
+}
+
+declare const process: {
+  env: NodeJS.ProcessEnv;
+};
