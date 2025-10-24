@@ -15,119 +15,227 @@ import '../../assets/index.less';
 import './assets/index.less';
 import motionProps from './motion';
 
-const SubMenu = Menu.SubMenu;
-const MenuItemGroup = Menu.ItemGroup;
+// ======================== Types ========================
+interface MenuItemData {
+  key: string;
+  title: string;
+  children?: MenuItemData[];
+}
 
-function Demo() {
+interface MenuGroupData {
+  key: string;
+  type: 'group';
+  title: string;
+  children: MenuItemData[];
+}
+
+interface SubMenuData {
+  key: string;
+  icon: React.ReactNode;
+  title: string;
+  children: Array<MenuItemData | MenuGroupData | SubMenuData>;
+}
+
+// ======================== Constants ========================
+const DEMO_CONFIG = {
+  autoCloseDelay: 2000,
+  drawerWidth: '20vw',
+} as const;
+
+const CONTENT_STYLES: React.CSSProperties = {
+  width: '100%',
+  height: 667,
+  background: '#fff000',
+  color: '#fff',
+  textAlign: 'center',
+  lineHeight: '667px',
+} as const;
+
+const BUTTON_STYLES: React.CSSProperties = {
+  height: 24,
+  width: 100,
+  marginLeft: 20,
+  color: '#000',
+  lineHeight: '24px',
+  padding: '0 8px',
+  border: '1px solid #d9d9d9',
+  borderRadius: 4,
+  cursor: 'pointer',
+  backgroundColor: '#fff',
+} as const;
+
+// ======================== Menu Data ========================
+const menuData: SubMenuData[] = [
+  {
+    key: 'sub1',
+    icon: <MailOutlined />,
+    title: 'Navigation One',
+    children: [
+      {
+        key: 'g1',
+        type: 'group',
+        title: 'Item 1',
+        children: [
+          { key: '1', title: 'Option 1' },
+          { key: '2', title: 'Option 2' },
+        ],
+      },
+      {
+        key: 'g2',
+        type: 'group',
+        title: 'Item 2',
+        children: [
+          { key: '3', title: 'Option 3' },
+          { key: '4', title: 'Option 4' },
+        ],
+      },
+    ],
+  },
+  {
+    key: 'sub2',
+    icon: <AppstoreOutlined />,
+    title: 'Navigation Two',
+    children: [
+      { key: '5', title: 'Option 5' },
+      { key: '6', title: 'Option 6' },
+      {
+        key: 'sub3',
+        title: 'Submenu',
+        children: [
+          { key: '7', title: 'Option 7' },
+          { key: '8', title: 'Option 8' },
+        ],
+      },
+    ],
+  },
+  {
+    key: 'sub4',
+    icon: <SettingOutlined />,
+    title: 'Navigation Three',
+    children: [
+      { key: '9', title: 'Option 9' },
+      { key: '10', title: 'Option 10' },
+      { key: '11', title: 'Option 11' },
+      { key: '12', title: 'Option 12' },
+    ],
+  },
+];
+
+// ======================== Custom Hooks ========================
+const useAutoClose = (delay: number) => {
   const [open, setOpen] = React.useState(true);
 
   React.useEffect(() => {
-    setTimeout(() => {
+    const timer = setTimeout(() => {
       setOpen(false);
-    }, 2000);
+    }, delay);
+
+    return () => clearTimeout(timer);
+  }, [delay]);
+
+  return [open, setOpen] as const;
+};
+
+// ======================== Menu Rendering Utilities ========================
+const renderMenuItem = (item: MenuItemData): React.ReactElement => (
+  <Menu.Item key={item.key}>{item.title}</Menu.Item>
+);
+
+const renderMenuGroup = (group: MenuGroupData): React.ReactElement => (
+  <Menu.ItemGroup key={group.key} title={group.title}>
+    {group.children.map(renderMenuItem)}
+  </Menu.ItemGroup>
+);
+
+const renderSubMenu = (item: any): React.ReactElement => {
+  if ('type' in item && item.type === 'group') {
+    return renderMenuGroup(item as MenuGroupData);
+  }
+
+  if ('children' in item && item.children) {
+    if ('icon' in item) {
+      // Top-level submenu with icon
+      return (
+        <Menu.SubMenu
+          key={item.key}
+          title={
+            <span>
+              {item.icon}
+              <span>{item.title}</span>
+            </span>
+          }
+        >
+          {item.children.map(renderSubMenu)}
+        </Menu.SubMenu>
+      );
+    } else {
+      // Nested submenu without icon
+      return (
+        <Menu.SubMenu key={item.key} title={item.title}>
+          {item.children.map(renderMenuItem)}
+        </Menu.SubMenu>
+      );
+    }
+  }
+
+  return renderMenuItem(item as MenuItemData);
+};
+
+// ======================== Main Component ========================
+const Demo: React.FC = () => {
+  const [open, setOpen] = useAutoClose(DEMO_CONFIG.autoCloseDelay);
+
+  // ======================== Event Handlers ========================
+  const handleClose = React.useCallback(() => {
+    setOpen(false);
+  }, [setOpen]);
+
+  const handleToggle = React.useCallback(() => {
+    setOpen((prevOpen) => !prevOpen);
+  }, [setOpen]);
+
+  const handleAfterOpenChange = React.useCallback((isOpen: boolean) => {
+    console.log('Transition completed:', isOpen);
   }, []);
 
-  const onTouchEnd = () => {
-    setOpen(false);
-  };
+  // ======================== Memoized Values ========================
+  const menuConfig = React.useMemo(
+    () => ({
+      defaultSelectedKeys: ['1'],
+      defaultOpenKeys: ['sub1'],
+      mode: 'inline' as const,
+    }),
+    [],
+  );
 
-  const onSwitch = () => {
-    setOpen(c => !c);
-  };
-
+  // ======================== Render ========================
   return (
     <div>
       <Drawer
         open={open}
-        onClose={onTouchEnd}
-        afterOpenChange={(c: boolean) => {
-          console.log('transitionEnd: ', c);
-        }}
-        width="20vw"
-        // Motion
+        onClose={handleClose}
+        afterOpenChange={handleAfterOpenChange}
+        width={DEMO_CONFIG.drawerWidth}
         {...motionProps}
       >
-        <Menu
-          defaultSelectedKeys={['1']}
-          defaultOpenKeys={['sub1']}
-          mode="inline"
-        >
-          <SubMenu
-            key="sub1"
-            title={
-              <span>
-                <MailOutlined />
-                <span>Navigation One</span>
-              </span>
-            }
-          >
-            <MenuItemGroup key="g1" title="Item 1">
-              <Menu.Item key="1">Option 1</Menu.Item>
-              <Menu.Item key="2">Option 2</Menu.Item>
-            </MenuItemGroup>
-            <MenuItemGroup key="g2" title="Item 2">
-              <Menu.Item key="3">Option 3</Menu.Item>
-              <Menu.Item key="4">Option 4</Menu.Item>
-            </MenuItemGroup>
-          </SubMenu>
-          <SubMenu
-            key="sub2"
-            title={
-              <span>
-                <AppstoreOutlined />
-                <span>Navigation Two</span>
-              </span>
-            }
-          >
-            <Menu.Item key="5">Option 5</Menu.Item>
-            <Menu.Item key="6">Option 6</Menu.Item>
-            <SubMenu key="sub3" title="Submenu">
-              <Menu.Item key="7">Option 7</Menu.Item>
-              <Menu.Item key="8">Option 8</Menu.Item>
-            </SubMenu>
-          </SubMenu>
-          <SubMenu
-            key="sub4"
-            title={
-              <span>
-                <SettingOutlined />
-                <span>Navigation Three</span>
-              </span>
-            }
-          >
-            <Menu.Item key="9">Option 9</Menu.Item>
-            <Menu.Item key="10">Option 10</Menu.Item>
-            <Menu.Item key="11">Option 11</Menu.Item>
-            <Menu.Item key="12">Option 12</Menu.Item>
-          </SubMenu>
+        <Menu {...menuConfig}>
+          {menuData.map(renderSubMenu)}
         </Menu>
       </Drawer>
-      <div
-        style={{
-          width: '100%',
-          height: 667,
-          background: '#fff000',
-          color: '#fff',
-          textAlign: 'center',
-          lineHeight: '667px',
-        }}
-      >
+
+      <div style={CONTENT_STYLES}>
         内容区块
         <button
-          onClick={onSwitch}
-          style={{
-            height: 24,
-            width: 100,
-            marginLeft: 20,
-            color: '#000',
-            lineHeight: '24px',
-          }}
+          type="button"
+          onClick={handleToggle}
+          style={BUTTON_STYLES}
+          aria-label={open ? '关闭抽屉' : '打开抽屉'}
         >
-          {!open ? '打开' : '关闭'}
+          {open ? '关闭' : '打开'}
         </button>
       </div>
     </div>
   );
-}
+};
 
 export default Demo;
