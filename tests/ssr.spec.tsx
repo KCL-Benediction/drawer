@@ -2,77 +2,179 @@ import { render } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import React from 'react';
 import Drawer from '../src';
-// import canUseDom from '@rc-component/util/lib/Dom/canUseDom'
 
+// ======================== Types ========================
+declare global {
+  var canUseDom: boolean;
+}
+
+// ======================== Constants ========================
+const SSR_WARNING_MESSAGE = 
+  "Warning: Drawer with 'open' in SSR is not work since no place to createPortal. Please move to 'useEffect' instead.";
+
+// ======================== Test Setup ========================
 global.canUseDom = true;
 
 jest.mock('@rc-component/util/lib/Dom/canUseDom', () => {
-  // const canUseDom = jest.requireActual('@rc-component/util/lib/Dom/canUseDom');
   return () => global.canUseDom;
 });
 
-describe('SSR', () => {
+// ======================== Test Components ========================
+const BasicDrawer: React.FC = () => (
+  <Drawer open>
+    <div className="bamboo" />
+  </Drawer>
+);
+
+interface RefTestDrawerProps {
+  open?: boolean;
+}
+
+const RefTestDrawer: React.FC<RefTestDrawerProps> = ({ open = false }) => {
+  const ref = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    if (open && ref.current) {
+      expect(ref.current).toBeTruthy();
+    }
+  }, [open]);
+
+  return (
+    <Drawer open={open}>
+      <div ref={ref} className="bamboo" />
+    </Drawer>
+  );
+};
+
+// ======================== Test Utilities ========================
+const setupSSREnvironment = () => {
+  global.canUseDom = false;
+};
+
+const setupClientEnvironment = () => {
+  global.canUseDom = true;
+};
+
+const renderSSRComponent = (Component: React.ComponentType) => {
+  setupSSREnvironment();
+  const html = renderToString(<Component />);
+  setupClientEnvironment();
+  return html;
+};
+
+const createHydrateContainer = (html: string) => {
+  const container = document.createElement('div');
+  container.innerHTML = html;
+  document.body.appendChild(container);
+  return container;
+};
+
+// ======================== Test Suite ========================
+describe('SSR (Server-Side Rendering)', () => {
+  let consoleErrorSpy: jest.SpyInstance;
+
   beforeEach(() => {
-    global.canUseDom = true;
+    setupClientEnvironment();
     jest.useFakeTimers();
+    consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
   });
 
   afterEach(() => {
     jest.useRealTimers();
+    consoleErrorSpy.mockRestore();
   });
 
-  it('hydrate should not crash', () => {
-    const errSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+  describe('Hydration', () => {
+    it('should not crash during hydration', () => {
+      // Render component on server
+      const html = renderSSRComponent(BasicDrawer);
+      
+      // Server-side should not render anything
+      expect(html).toBeFalsy();
 
-    const Demo = () => (
-      <Drawer open>
-        <div className="bamboo" />
-      </Drawer>
-    );
+      // Create container and hydrate on client
+      const container = createHydrateContainer(html);
+      
+      render(<BasicDrawer />, { container, hydrate: true });
 
-    global.canUseDom = false;
-    const html = renderToString(<Demo />);
+      // Should show SSR warning
+      expect(consoleErrorSpy).toHaveBeenCalledWith(SSR_WARNING_MESSAGE);
+      expect(consoleErrorSpy).toHaveBeenCalledTimes(1);
+    });
 
-    expect(html).toBeFalsy();
+    it('should handle empty SSR content gracefully', () => {
+      setupSSREnvironment();
+      const html = renderToString(<BasicDrawer />);
+      setupClientEnvironment();
 
-    global.canUseDom = true;
-
-    const container = document.createElement('div');
-    container.innerHTML = html;
-    document.body.appendChild(container);
-
-    render(<Demo />, { container, hydrate: true });
-
-    expect(errSpy).toHaveBeenCalledWith(
-      "Warning: Drawer with 'open' in SSR is not work since no place to createPortal. Please move to 'useEffect' instead.",
-    );
-    expect(errSpy).toBeCalledTimes(1);
-
-    errSpy.mockRestore();
+      expect(html).toBeFalsy();
+      expect(() => {
+        const container = createHydrateContainer(html);
+        render(<BasicDrawer />, { container, hydrate: true });
+      }).not.toThrow();
+    });
   });
 
-  // Since we use `useLayoutEffect` to avoid SSR warning.
-  // This may affect ref call. Let's check this also.
-  it('should not block ref', done => {
-    const Demo = ({ open }: any = {}) => {
-      const ref = React.useRef<HTMLDivElement>(null);
+  describe('References', () => {
+    it('should not block ref assignment after SSR', (done) => {
+      const TestComponent: React.FC<{ open?: boolean }> = ({ open = false }) => {
+        const ref = React.useRef<HTMLDivElement>(null);
 
-      React.useEffect(() => {
-        if (open) {
-          expect(ref.current).toBeTruthy();
-          done();
-        }
-      }, [open]);
+        React.useEffect(() => {
+          if (open) {
+            expect(ref.current).toBeTruthy();
+            done();
+          }
+        }, [open]);
 
-      return (
+        return (
+          <Drawer open={open}>
+            <div ref={ref} className="bamboo" />
+          </Drawer>
+        );
+      };
+
+      const { rerender } = render(<TestComponent />);
+      rerender(<TestComponent open />);
+    });
+
+    it('should maintain ref stability across renders', () => {
+      const refCallback = jest.fn();
+      
+      const TestComponent: React.FC<{ open: boolean }> = ({ open }) => (
         <Drawer open={open}>
-          <div ref={ref} className="bamboo" />
+          <div ref={refCallback} className="bamboo" />
         </Drawer>
       );
-    };
 
-    const { rerender } = render(<Demo />);
+      const { rerender } = render(<TestComponent open={false} />);
+      
+      // Should not call ref when closed
+      expect(refCallback).not.toHaveBeenCalled();
+      
+      rerender(<TestComponent open />);
+      
+      // Should call ref when opened
+      expect(refCallback).toHaveBeenCalledWith(expect.any(HTMLDivElement));
+    });
+  });
 
-    rerender(<Demo open />);
+  describe('Portal Behavior', () => {
+    it('should handle portal creation differences between SSR and client', () => {
+      // Test that portal behavior is consistent
+      const Component = () => (
+        <Drawer open getContainer={document.body}>
+          <div className="portal-content" />
+        </Drawer>
+      );
+
+      // Should not throw during client-side render
+      expect(() => {
+        render(<Component />);
+      }).not.toThrow();
+      
+      // Content should be in the portal
+      expect(document.querySelector('.portal-content')).toBeTruthy();
+    });
   });
 });
