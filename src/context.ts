@@ -1,5 +1,8 @@
 import * as React from 'react';
 
+/**
+ * Context props for drawer push/pull behavior
+ */
 export interface DrawerContextProps {
   pushDistance?: number | string;
   push: VoidFunction;
