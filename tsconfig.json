@@ -5,6 +5,7 @@
     "baseUrl": "./",
     "jsx": "preserve",
     "declaration": true,
+    "strict": true,
     "skipLibCheck": true,
     "esModuleInterop": true,
     "paths": {
