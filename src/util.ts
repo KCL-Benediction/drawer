@@ -2,6 +2,9 @@ import warning from '@rc-component/util/lib/warning';
 import canUseDom from '@rc-component/util/lib/Dom/canUseDom';
 import type { DrawerProps } from './Drawer';
 
+/**
+ * Parse width or height value to number format
+ */
 export function parseWidthHeight(value?: number | string) {
   if (typeof value === 'string') {
     const num = Number(value.replace(/px$/i, ''));
